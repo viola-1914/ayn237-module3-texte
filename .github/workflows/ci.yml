@@ -1,0 +1,44 @@
+# Intégration continue du module 3 (service texte, contrat C3).
+# À chaque Push : 1) les tests passent ; 2) les images Docker (doublure et vrai service) se construisent,
+# et la doublure démarre et répond à /sante et /v1/analyse.
+name: ci-module3
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Installer
+        run: pip install -r requirements-dev.txt
+      - name: Tests
+        run: python -m pytest -q
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: tests
+    steps:
+      - uses: actions/checkout@v4
+      - name: Image de la doublure
+        run: docker build --build-arg MODE=doublure -t ayn237-texte:doublure .
+      - name: La doublure démarre et respecte le contrat
+        run: |
+          docker run -d --name doublure -p 8003:8003 ayn237-texte:doublure
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:8003/sante && break; sleep 2; done
+          curl -fs http://127.0.0.1:8003/sante
+          curl -fs -X POST http://127.0.0.1:8003/v1/analyse \
+               -H "Content-Type: application/json" \
+               -d '{"texte": "robinet lavabo chrome", "k": 3}' | head -c 400
+          docker logs doublure
+          docker rm -f doublure
+      - name: Image du vrai service (modèles montés sur /artefacts au lancement)
+        run: docker build -t ayn237-texte:0.3.0 .
+      - name: Taille des images
+        run: docker images ayn237-texte
