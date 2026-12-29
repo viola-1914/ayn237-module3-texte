@@ -1,0 +1,22 @@
+# Pas de gros fichiers dans git (section 5 de l'énoncé) : données, modèles, empreintes, suivi MLflow
+artefacts/
+donnees/
+sorties/
+mlruns/
+mlartifacts/
+suivi_mlflow*.db
+*.npy
+*.npz
+*.pt
+*.pkl
+*.joblib
+*.parquet
+*.zip
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+# Secrets : jamais dans le dépôt
+.env

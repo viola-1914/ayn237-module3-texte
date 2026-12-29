@@ -1,0 +1,287 @@
+openapi: 3.1.0
+info:
+  title: "AllYouNeed 237 – C3 : service texte (module 3, groupe 3)"
+  version: 0.1.0
+  description: |
+    Le service texte transforme un texte (requête d'un utilisateur ou fiche produit) en empreinte
+    numérique, devine sa catégorie, normalise la requête et propose des suggestions de fin de requête.
+
+    **Qui l'appelle**
+    - Groupe 6 (passerelle) : `/v1/analyse` à chaque recherche avec du texte, `/v1/suggestions` pendant la frappe.
+    - Groupe 4 (moteur) : lit les empreintes de tous les produits produites par l'étape du pipeline
+      (fichiers, pas d'appel HTTP) ; peut aussi appeler `/v1/empreintes` avec `role: document`.
+    - Groupe 7 (plateforme) : lance l'étape du pipeline et le conteneur.
+
+    **Règles communes**
+    - Toutes les empreintes sont normalisées (norme L2 = 1) : le produit scalaire est la similarité cosinus.
+    - La dimension et le nom du modèle sont renvoyés à chaque réponse ; ils ne changent qu'avec une
+      nouvelle version du contrat (le modèle est choisi après la comparaison chiffrée, semaine 2).
+    - Les noms de catégories suivent la taxonomie propre décidée avec les groupes 1 et 2 (liste : `GET /v1/categories`).
+    - Les erreurs de validation renvoient 422 (format FastAPI) ; un modèle non chargé renvoie 503.
+
+    **Historique** : 0.1.0 (semaine 1) proposition à geler avec les groupes 4, 6 et 7.
+servers:
+  - url: http://localhost:8003
+    description: doublure ou vrai service en local (même port)
+  - url: http://texte:8003
+    description: dans le réseau privé du docker compose (module 7)
+paths:
+  /sante:
+    get:
+      operationId: sante
+      summary: État du service
+      responses:
+        "200":
+          description: Le service répond
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Sante" }
+  /v1/empreintes:
+    post:
+      operationId: empreintes
+      summary: Empreintes numériques d'une liste de textes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DemandeEmpreintes" }
+            example: { textes: ["robinet lavabo chromé", "cable 2,5mm²"], role: requete }
+      responses:
+        "200":
+          description: Une empreinte par texte, dans le même ordre
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReponseEmpreintes" }
+        "422": { $ref: "#/components/responses/Invalide" }
+        "503": { $ref: "#/components/responses/Indisponible" }
+  /v1/categories:
+    get:
+      operationId: liste_categories
+      summary: La taxonomie de catégories utilisée
+      responses:
+        "200":
+          description: Les catégories connues du classifieur
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListeCategories" }
+    post:
+      operationId: categories
+      summary: Catégories probables d'un texte
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DemandeCategories" }
+            example: { texte: "disjoncteur 32A", k: 3 }
+      responses:
+        "200":
+          description: Les k catégories les plus probables, de la plus probable à la moins probable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReponseCategories" }
+        "422": { $ref: "#/components/responses/Invalide" }
+        "503": { $ref: "#/components/responses/Indisponible" }
+  /v1/normalisation:
+    post:
+      operationId: normalisation
+      summary: Normalise une requête (unités, dimensions, fautes de frappe)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DemandeTexte" }
+            example: { texte: "Carrau 60 X 60cm" }
+      responses:
+        "200":
+          description: Le texte normalisé et la liste des changements
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReponseNormalisation" }
+        "422": { $ref: "#/components/responses/Invalide" }
+  /v1/suggestions:
+    get:
+      operationId: suggestions
+      summary: Suggestions de fin de requête pendant la frappe
+      parameters:
+        - name: prefixe
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 100 }
+          example: "robinet la"
+        - name: k
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 10, default: 5 }
+      responses:
+        "200":
+          description: Les k suggestions les plus probables (peut être une liste vide)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReponseSuggestions" }
+        "422": { $ref: "#/components/responses/Invalide" }
+  /v1/analyse:
+    post:
+      operationId: analyse
+      summary: "Tout en un appel, pour la passerelle : normalisation, empreinte et catégories"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DemandeCategories" }
+            example: { texte: "robinet lavabo chrome", k: 3 }
+      responses:
+        "200":
+          description: Analyse complète de la requête
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReponseAnalyse" }
+        "422": { $ref: "#/components/responses/Invalide" }
+        "503": { $ref: "#/components/responses/Indisponible" }
+components:
+  responses:
+    Invalide:
+      description: Requête invalide (format FastAPI)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErreurValidation" }
+    Indisponible:
+      description: Modèle pas encore chargé
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Erreur" }
+  schemas:
+    Sante:
+      type: object
+      required: [statut, service, version, modele, dimension, doublure]
+      properties:
+        statut: { type: string, enum: [ok, degrade] }
+        service: { type: string, const: texte }
+        version: { type: string, example: 0.1.0 }
+        modele: { type: string, description: "Modèle d'empreintes utilisé", example: intfloat/multilingual-e5-base }
+        dimension: { type: integer, minimum: 1, example: 768 }
+        doublure: { type: boolean, description: "true si ce sont des réponses fabriquées" }
+    DemandeTexte:
+      type: object
+      required: [texte]
+      additionalProperties: false
+      properties:
+        texte: { type: string, minLength: 1, maxLength: 500 }
+    DemandeEmpreintes:
+      type: object
+      required: [textes]
+      additionalProperties: false
+      properties:
+        textes:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items: { type: string, minLength: 1, maxLength: 500 }
+        role:
+          type: string
+          enum: [requete, document]
+          default: requete
+          description: "requete pour une recherche de l'utilisateur, document pour une fiche produit (certains modèles, comme e5, les encodent différemment)"
+        normaliser:
+          type: boolean
+          default: true
+          description: Appliquer la normalisation (unités, dimensions, fautes) avant le calcul
+    ReponseEmpreintes:
+      type: object
+      required: [modele, dimension, empreintes]
+      properties:
+        modele: { type: string }
+        dimension: { type: integer, minimum: 1 }
+        empreintes:
+          type: array
+          items:
+            type: array
+            items: { type: number }
+          description: Une empreinte normalisée (norme 1) par texte, chacune de longueur « dimension »
+    DemandeCategories:
+      type: object
+      required: [texte]
+      additionalProperties: false
+      properties:
+        texte: { type: string, minLength: 1, maxLength: 500 }
+        k: { type: integer, minimum: 1, maximum: 20, default: 3 }
+    Categorie:
+      type: object
+      required: [categorie, probabilite]
+      properties:
+        categorie: { type: string, example: Plomberie }
+        probabilite: { type: number, minimum: 0, maximum: 1 }
+    ReponseCategories:
+      type: object
+      required: [modele, categories]
+      properties:
+        modele: { type: string, description: Classifieur utilisé }
+        categories:
+          type: array
+          items: { $ref: "#/components/schemas/Categorie" }
+    ListeCategories:
+      type: object
+      required: [categories]
+      properties:
+        categories:
+          type: array
+          items: { type: string }
+    Changement:
+      type: object
+      required: [avant, apres, type]
+      properties:
+        avant: { type: string }
+        apres: { type: string }
+        type: { type: string, enum: [forme, dimension, unite, orthographe] }
+    ReponseNormalisation:
+      type: object
+      required: [texte, texte_normalise, corrections]
+      properties:
+        texte: { type: string, description: Le texte reçu }
+        texte_normalise: { type: string }
+        corrections:
+          type: array
+          items: { $ref: "#/components/schemas/Changement" }
+    Suggestion:
+      type: object
+      required: [texte, score, source]
+      properties:
+        texte: { type: string, description: La requête complétée }
+        score: { type: number, minimum: 0, maximum: 1 }
+        source: { type: string, enum: [lstm, prefixe, doublure] }
+    ReponseSuggestions:
+      type: object
+      required: [prefixe, suggestions]
+      properties:
+        prefixe: { type: string }
+        suggestions:
+          type: array
+          items: { $ref: "#/components/schemas/Suggestion" }
+    ReponseAnalyse:
+      type: object
+      required: [texte, texte_normalise, corrections, modele, dimension, empreinte, categories]
+      properties:
+        texte: { type: string }
+        texte_normalise: { type: string }
+        corrections:
+          type: array
+          items: { $ref: "#/components/schemas/Changement" }
+        modele: { type: string }
+        dimension: { type: integer, minimum: 1 }
+        empreinte:
+          type: array
+          items: { type: number }
+        categories:
+          type: array
+          items: { $ref: "#/components/schemas/Categorie" }
+    Erreur:
+      type: object
+      required: [detail]
+      properties:
+        detail: { type: string }
+    ErreurValidation:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: array
+          items: { type: object }

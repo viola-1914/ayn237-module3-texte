@@ -1,0 +1,15 @@
+.git
+.venv
+venv
+__pycache__
+*.pyc
+artefacts
+donnees
+sorties
+mlruns
+suivi_mlflow*
+tests
+experiences
+kaggle
+rapport
+*.zip

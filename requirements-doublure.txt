@@ -1,0 +1,6 @@
+# Le strict nécessaire pour la doublure (et pour l'API elle-même)
+fastapi>=0.115
+uvicorn[standard]>=0.30
+pydantic>=2.7
+numpy>=1.26
+pyyaml>=6.0

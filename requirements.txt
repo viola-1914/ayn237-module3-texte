@@ -1,0 +1,6 @@
+# Le vrai service texte (en plus de requirements-doublure.txt)
+# torch : version processeur dans le conteneur (--extra-index-url https://download.pytorch.org/whl/cpu)
+torch>=2.2
+sentence-transformers>=3.0
+scikit-learn>=1.4
+joblib>=1.3

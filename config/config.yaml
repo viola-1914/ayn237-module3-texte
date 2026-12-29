@@ -1,0 +1,14 @@
+# Configuration du module 3 (lue par l'étape du pipeline et le banc d'essai).
+# Aucun chemin ni modèle n'est écrit dans le code : tout se règle ici.
+# Les chemins sont relatifs au dossier du dépôt.
+catalogue:
+  # Le catalogue officiel du groupe 1 (contrat C1) dès qu'il existe ; en attendant, celui du groupe 3.
+  source: auto                 # auto | sqlite (produits.db) ; auto lit aussi catalogue*.json et catalogue*.csv
+  chemin: donnees              # un fichier, ou un dossier où chercher le catalogue
+modele_texte: e5-base          # clé du banc d'essai (e5-base, labse, paraphrase-mpnet…) ou nom Hugging Face
+langues: [fr, en]              # textes utilisés pour chaque produit : nom(s) puis description(s)
+longueur_max: 300              # caractères gardés par produit
+lot: 64                        # textes encodés ensemble
+paquet: 256                    # textes par fichier de reprise
+appareil: null                 # null = automatique (GPU s'il y en a un), ou cpu, cuda
+sortie: sorties/empreintes_texte
